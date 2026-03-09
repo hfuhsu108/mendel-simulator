@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>孟德爾遺傳法則模擬器</title>
+  
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 載入 React 核心庫 -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- 載入 Babel (讓瀏覽器能看懂 JSX 語法) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- 載入思源黑體 -->
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: "Noto Sans TC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+</head>
+<body>
+  <!-- React 程式的掛載點 -->
+  <div id="root"></div>
+
+  <!-- 主要的 React 程式碼 (type="text/babel" 是關鍵) -->
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // 定義可選的性狀資料 (支援複等位基因與等顯性)
+    const TRAITS = {
+      height: {
+        id: 'height',
+        name: '豌豆莖高 (T, t)',
+        options: [
+          { label: 'TT (高莖)', alleles: ['T', 'T'] },
+          { label: 'Tt (高莖)', alleles: ['T', 't'] },
+          { label: 'tt (矮莖)', alleles: ['t', 't'] }
+        ],
+        getPhenotype: (alleles) => alleles.includes('T') ? '高莖' : '矮莖',
+        getPhenotypeStyle: (alleles) => alleles.includes('T') ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700',
+        sortAlleles: (alleles) => {
+          if (alleles.includes('T')) return alleles[0] === 'T' ? alleles : [alleles[1], alleles[0]];
+          return alleles;
+        },
+        formatGenotype: (alleles) => alleles.join(''),
+        getPhenotypeByStr: (gStr) => gStr.includes('T') ? '高莖' : '矮莖',
+        getGenotypeColor: (gStr) => {
+          if (gStr === 'TT') return '#059669'; 
+          if (gStr === 'Tt') return '#34d399'; 
+          if (gStr === 'tt') return '#e2e8f0'; 
+          return '#cbd5e1';
+        },
+        phenotypes: [
+          { name: '高莖', colorClass: 'bg-emerald-600', chartColor: '#059669' }, 
+          { name: '矮莖', colorClass: 'bg-slate-200', chartColor: '#e2e8f0' }    
+        ]
+      },
+      bloodType: {
+        id: 'bloodType',
+        name: '人類血型 (Iᴬ, Iᴮ, i)',
+        options: [
+          { label: 'IᴬIᴬ (A型)', alleles: ['Iᴬ', 'Iᴬ'] },
+          { label: 'Iᴬi (A型)', alleles: ['Iᴬ', 'i'] },
+          { label: 'IᴮIᴮ (B型)', alleles: ['Iᴮ', 'Iᴮ'] },
+          { label: 'Iᴮi (B型)', alleles: ['Iᴮ', 'i'] },
+          { label: 'IᴬIᴮ (AB型)', alleles: ['Iᴬ', 'Iᴮ'] },
+          { label: 'ii (O型)', alleles: ['i', 'i'] }
+        ],
+        getPhenotype: (alleles) => {
+          const hasA = alleles.includes('Iᴬ');
+          const hasB = alleles.includes('Iᴮ');
+          if (hasA && hasB) return 'AB型';
+          if (hasA) return 'A型';
+          if (hasB) return 'B型';
+          return 'O型';
+        },
+        getPhenotypeStyle: (alleles) => {
+          const hasA = alleles.includes('Iᴬ');
+          const hasB = alleles.includes('Iᴮ');
+          if (hasA && hasB) return 'bg-purple-500 text-white';
+          if (hasA) return 'bg-red-500 text-white';
+          if (hasB) return 'bg-blue-500 text-white';
+          return 'bg-slate-200 text-slate-700';
+        },
+        sortAlleles: (alleles) => {
+          const order = { 'Iᴬ': 1, 'Iᴮ': 2, 'i': 3 };
+          return [...alleles].sort((a, b) => order[a] - order[b]);
+        },
+        formatGenotype: (alleles) => alleles.join(''),
+        getPhenotypeByStr: (gStr) => {
+          const hasA = gStr.includes('Iᴬ');
+          const hasB = gStr.includes('Iᴮ');
+          if (hasA && hasB) return 'AB型';
+          if (hasA) return 'A型';
+          if (hasB) return 'B型';
+          return 'O型';
+        },
+        getGenotypeColor: (gStr) => {
+          if (gStr === 'IᴬIᴬ') return '#dc2626'; 
+          if (gStr === 'Iᴬi') return '#f87171'; 
+          if (gStr === 'IᴮIᴮ') return '#2563eb'; 
+          if (gStr === 'Iᴮi') return '#60a5fa'; 
+          if (gStr === 'IᴬIᴮ') return '#a855f7'; 
+          if (gStr === 'ii') return '#e2e8f0'; 
+          return '#cbd5e1';
+        },
+        phenotypes: [
+          { name: 'A型', colorClass: 'bg-red-500', chartColor: '#ef4444' },
+          { name: 'B型', colorClass: 'bg-blue-500', chartColor: '#3b82f6' },
+          { name: 'AB型', colorClass: 'bg-purple-500', chartColor: '#a855f7' },
+          { name: 'O型', colorClass: 'bg-slate-200', chartColor: '#e2e8f0' }
+        ]
+      }
+    };
+
+    // ==========================================
+    // 輔助組件：圓餅圖 (Pie Chart)
+    // ==========================================
+    function PieChart({ data, size = "w-20 h-20 sm:w-24 sm:h-24" }) {
+      const total = data.reduce((sum, d) => sum + d.count, 0);
+      if (total === 0) {
+        return <div className={`${size} rounded-full bg-slate-200 border-2 border-slate-300 shadow-inner flex-shrink-0`}></div>;
+      }
+      let currentAngle = 0;
+      const gradientParts = data.map(d => {
+        const percent = (d.count / total) * 100;
+        const start = currentAngle;
+        currentAngle += percent;
+        return `${d.color} ${start}% ${currentAngle}%`;
+      });
+      const gradientStr = `conic-gradient(${gradientParts.join(', ')})`;
+      return (
+        <div 
+          className={`${size} rounded-full shadow-md border-2 border-white flex-shrink-0 transition-all duration-300`} 
+          style={{ background: gradientStr }}
+        ></div>
+      );
+    }
+
+    // ==========================================
+    // 模組一：棋盤格模式組件
+    // ==========================================
+    function PunnettMode({ trait, p1Alleles, p2Alleles, resetTrigger }) {
+      const [step, setStep] = useState(0);
+      const [fillProgress, setFillProgress] = useState(0);
+
+      useEffect(() => {
+        setStep(0);
+        setFillProgress(0);
+      }, [resetTrigger]);
+
+      const offspringAlleles = [
+        trait.sortAlleles([p1Alleles[0], p2Alleles[0]]),
+        trait.sortAlleles([p1Alleles[1], p2Alleles[0]]),
+        trait.sortAlleles([p1Alleles[0], p2Alleles[1]]),
+        trait.sortAlleles([p1Alleles[1], p2Alleles[1]])
+      ];
+
+      const calculateStats = () => {
+        const genoCounts = {};
+        const phenoCounts = {};
+        trait.phenotypes.forEach(p => phenoCounts[p.name] = 0);
+        offspringAlleles.forEach(alleles => {
+          const genoStr = trait.formatGenotype(alleles);
+          genoCounts[genoStr] = (genoCounts[genoStr] || 0) + 1;
+          const phenoStr = trait.getPhenotype(alleles);
+          phenoCounts[phenoStr] += 1;
+        });
+        return { genoCounts, phenoCounts };
+      };
+
+      const stats = calculateStats();
+
+      useEffect(() => {
+        let interval;
+        if (step === 2) {
+          setFillProgress(1);
+          let current = 1;
+          interval = setInterval(() => {
+            current += 1;
+            if (current <= 9) {
+              setFillProgress(current);
+            } else {
+              clearInterval(interval);
+            }
+          }, 600);
+        } else {
+          setFillProgress(0);
+        }
+        return () => clearInterval(interval);
+      }, [step]);
+
+      const isOffspringVisible = (index) => {
+        if (step > 2) return true;
+        if (step === 2 && fillProgress >= (index + 1) * 2) return true;
+        return false;
+      };
+
+      const getP1HighlightClass = (index) => {
+        if (step !== 2) return '';
+        if (index === 0 && [1, 5].includes(fillProgress)) return 'ring-4 ring-amber-400 scale-105 sm:scale-110 z-10 bg-blue-200 shadow-lg';
+        if (index === 1 && [3, 7].includes(fillProgress)) return 'ring-4 ring-amber-400 scale-105 sm:scale-110 z-10 bg-blue-200 shadow-lg';
+        return '';
+      };
+
+      const getP2HighlightClass = (index) => {
+        if (step !== 2) return '';
+        if (index === 0 && [1, 3].includes(fillProgress)) return 'ring-4 ring-amber-400 scale-105 sm:scale-110 z-10 bg-rose-200 shadow-lg';
+        if (index === 1 && [5, 7].includes(fillProgress)) return 'ring-4 ring-amber-400 scale-105 sm:scale-110 z-10 bg-rose-200 shadow-lg';
+        return '';
+      };
+
+      return (
+        <div className="flex flex-col lg:flex-row gap-8 lg:gap-10 items-center lg:items-start justify-center py-6 px-4 sm:px-6 bg-white">
+          <div className="relative w-full max-w-[320px] sm:max-w-none sm:w-auto flex justify-center">
+            <div className="absolute -top-10 sm:-top-8 left-0 right-0 text-center font-bold text-blue-600 text-sm sm:text-base px-2">
+              {step === 0 && "理論預測：請點擊開始模擬"}
+              {step === 1 && "步驟一：產生配子 (減數分裂)"}
+              {step === 2 && "步驟二：結合產生子代 (受精)"}
+              {step === 3 && "步驟三：完成！觀察理論機率結果"}
+            </div>
+            <div className="grid grid-cols-3 grid-rows-3 gap-1.5 sm:gap-2 w-[260px] h-[260px] sm:w-80 sm:h-80 mt-2">
+              <div className="flex items-center justify-center bg-slate-50 rounded-lg border-2 border-dashed border-slate-200"><span className="text-slate-400 text-xs sm:text-sm">配子</span></div>
+              <div className={`flex items-center justify-center bg-blue-100 rounded-lg text-2xl sm:text-3xl font-bold text-blue-800 shadow-sm transition-all duration-500 ${getP1HighlightClass(0)}`}>{step >= 1 ? p1Alleles[0] : '?'}</div>
+              <div className={`flex items-center justify-center bg-blue-100 rounded-lg text-2xl sm:text-3xl font-bold text-blue-800 shadow-sm transition-all duration-500 ${getP1HighlightClass(1)}`}>{step >= 1 ? p1Alleles[1] : '?'}</div>
+              <div className={`flex items-center justify-center bg-rose-100 rounded-lg text-2xl sm:text-3xl font-bold text-rose-800 shadow-sm transition-all duration-500 ${getP2HighlightClass(0)}`}>{step >= 1 ? p2Alleles[0] : '?'}</div>
+              <div className={`flex flex-col items-center justify-center rounded-lg shadow-md border-2 border-slate-200 transition-all duration-500 ${isOffspringVisible(0) ? trait.getPhenotypeStyle(offspringAlleles[0]) : 'bg-slate-100 opacity-50'}`}>
+                {isOffspringVisible(0) && (<><span className="text-2xl sm:text-3xl font-bold">{trait.formatGenotype(offspringAlleles[0])}</span><span className="text-xs sm:text-sm mt-0.5 sm:mt-1 opacity-90">{trait.getPhenotype(offspringAlleles[0])}</span></>)}
+              </div>
+              <div className={`flex flex-col items-center justify-center rounded-lg shadow-md border-2 border-slate-200 transition-all duration-500 ${isOffspringVisible(1) ? trait.getPhenotypeStyle(offspringAlleles[1]) : 'bg-slate-100 opacity-50'}`}>
+                {isOffspringVisible(1) && (<><span className="text-2xl sm:text-3xl font-bold">{trait.formatGenotype(offspringAlleles[1])}</span><span className="text-xs sm:text-sm mt-0.5 sm:mt-1 opacity-90">{trait.getPhenotype(offspringAlleles[1])}</span></>)}
+              </div>
+              <div className={`flex items-center justify-center bg-rose-100 rounded-lg text-2xl sm:text-3xl font-bold text-rose-800 shadow-sm transition-all duration-500 ${getP2HighlightClass(1)}`}>{step >= 1 ? p2Alleles[1] : '?'}</div>
+              <div className={`flex flex-col items-center justify-center rounded-lg shadow-md border-2 border-slate-200 transition-all duration-500 ${isOffspringVisible(2) ? trait.getPhenotypeStyle(offspringAlleles[2]) : 'bg-slate-100 opacity-50'}`}>
+                {isOffspringVisible(2) && (<><span className="text-2xl sm:text-3xl font-bold">{trait.formatGenotype(offspringAlleles[2])}</span><span className="text-xs sm:text-sm mt-0.5 sm:mt-1 opacity-90">{trait.getPhenotype(offspringAlleles[2])}</span></>)}
+              </div>
+              <div className={`flex flex-col items-center justify-center rounded-lg shadow-md border-2 border-slate-200 transition-all duration-500 ${isOffspringVisible(3) ? trait.getPhenotypeStyle(offspringAlleles[3]) : 'bg-slate-100 opacity-50'}`}>
+                {isOffspringVisible(3) && (<><span className="text-2xl sm:text-3xl font-bold">{trait.formatGenotype(offspringAlleles[3])}</span><span className="text-xs sm:text-sm mt-0.5 sm:mt-1 opacity-90">{trait.getPhenotype(offspringAlleles[3])}</span></>)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-6 w-full max-w-[320px] lg:max-w-none lg:w-64">
+            <div className="flex flex-col gap-3">
+              {step === 0 && <button onClick={() => setStep(1)} className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-transform transform hover:scale-105 tracking-widest text-sm sm:text-base">開始模擬</button>}
+              {step === 1 && <button onClick={() => setStep(2)} className="w-full py-3 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-xl shadow-lg transition-transform transform hover:scale-105 tracking-widest text-sm sm:text-base">組合基因 (受精)</button>}
+              {step === 2 && fillProgress < 9 && <button disabled className="w-full py-3 bg-indigo-300 text-white font-bold rounded-xl shadow cursor-not-allowed tracking-widest text-sm sm:text-base">基因組合中...</button>}
+              {step === 2 && fillProgress >= 9 && <button onClick={() => setStep(3)} className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg transition-transform transform hover:scale-105 tracking-widest text-sm sm:text-base">理論機率</button>}
+              {step === 3 && <button onClick={() => setStep(0)} className="w-full py-3 bg-slate-500 hover:bg-slate-600 text-white font-bold rounded-xl shadow-lg transition-transform transform hover:scale-105 tracking-widest text-sm sm:text-base">重新設定</button>}
+            </div>
+
+            <div className={`transition-all duration-700 overflow-hidden ${step === 3 ? 'opacity-100 max-h-[500px]' : 'opacity-0 max-h-0'}`}>
+              <div className="bg-amber-50 rounded-xl p-4 sm:p-5 border border-amber-200 shadow-sm">
+                <h3 className="text-base sm:text-lg font-bold text-amber-900 mb-3 sm:mb-4 border-b border-amber-200 pb-2">理論機率 (F1)</h3>
+                <div className="mb-4">
+                  <p className="font-semibold text-slate-700 mb-2 text-sm sm:text-base">🧬 基因型 (Genotype)</p>
+                  <ul className="space-y-1.5">
+                    {trait.options.map(opt => {
+                      const g = trait.formatGenotype(opt.alleles);
+                      const count = stats.genoCounts[g] || 0;
+                      if (count === 0) return null;
+                      return (
+                        <li key={g} className="flex justify-between items-center text-xs sm:text-sm">
+                          <span className="bg-white px-1.5 sm:px-2 py-0.5 sm:py-1 rounded border shadow-sm font-bold tracking-wider">{g}</span>
+                          <span className="font-bold">{count} / 4 ({(count / 4 * 100).toFixed(0)}%)</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-700 mb-2 text-sm sm:text-base">👀 表現型 (Phenotype)</p>
+                  <ul className="space-y-2">
+                    {trait.phenotypes.map(p => {
+                      const count = stats.phenoCounts[p.name] || 0;
+                      if (count === 0) return null;
+                      return (
+                        <li key={p.name} className="flex justify-between items-center text-xs sm:text-sm">
+                          <span className="flex items-center gap-2"><span className={`w-3 h-3 rounded-full ${p.colorClass}`}></span>{p.name}</span>
+                          <span className="font-bold">{count} / 4 ({(count / 4 * 100).toFixed(0)}%)</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ==========================================
+    // 模組二：實驗模式組件
+    // ==========================================
+    function ExperimentMode({ trait, p1Alleles, p2Alleles, resetTrigger }) {
+      const [stats, setStats] = useState({ geno: {}, pheno: {}, total: 0 });
+      const [batchCount, setBatchCount] = useState('1'); 
+      const [animState, setAnimState] = useState({ phase: 'idle', p1Idx: null, p2Idx: null, alleles: [] });
+      
+      const [pendingCount, setPendingCount] = useState(0); 
+      const [speedMode, setSpeedMode] = useState(1); 
+
+      useEffect(() => {
+        handleReset();
+      }, [resetTrigger]);
+
+      const handleReset = () => {
+        setStats({ geno: {}, pheno: {}, total: 0 });
+        setAnimState({ phase: 'idle', p1Idx: null, p2Idx: null, alleles: [] });
+        setPendingCount(0);
+        setSpeedMode(1);
+      };
+
+      const getDelay = () => {
+        if (speedMode === 1) return 600;
+        if (speedMode === 2) return 200;
+        return 40; 
+      };
+
+      const getAnimDurationClass = () => {
+        if (speedMode === 1) return 'duration-300';
+        if (speedMode === 2) return 'duration-150';
+        return 'duration-75';
+      };
+
+      const toggleSpeed = () => {
+        setSpeedMode(prev => prev >= 3 ? 1 : prev + 1);
+      };
+
+      const speedLabels = {
+        1: '▶️ 一般',
+        2: '⏩ 快速',
+        3: '⚡ 極速'
+      };
+
+      useEffect(() => {
+        let timer;
+        if (pendingCount > 0) {
+          const delay = getDelay();
+
+          if (animState.phase === 'idle') {
+            const idleWait = Math.max(delay * 0.3, 30); 
+            timer = setTimeout(() => {
+              const p1Idx = Math.random() < 0.5 ? 0 : 1;
+              const p2Idx = Math.random() < 0.5 ? 0 : 1;
+              setAnimState({ phase: 'highlight', p1Idx, p2Idx, alleles: [] });
+            }, idleWait);
+
+          } else if (animState.phase === 'highlight') {
+            timer = setTimeout(() => {
+              const sorted = trait.sortAlleles([p1Alleles[animState.p1Idx], p2Alleles[animState.p2Idx]]);
+              setAnimState({ ...animState, phase: 'combine', alleles: sorted });
+            }, delay);
+
+          } else if (animState.phase === 'combine') {
+            timer = setTimeout(() => {
+              setAnimState({ ...animState, phase: 'result' });
+              updateStats(animState.alleles, 1);
+            }, delay);
+
+          } else if (animState.phase === 'result') {
+            timer = setTimeout(() => {
+              setAnimState({ phase: 'idle', p1Idx: null, p2Idx: null, alleles: [] });
+              setPendingCount(c => c - 1);
+            }, delay);
+          }
+        } else if (animState.phase !== 'idle') {
+          setAnimState({ phase: 'idle', p1Idx: null, p2Idx: null, alleles: [] });
+        }
+        return () => clearTimeout(timer);
+      }, [animState, pendingCount, speedMode, p1Alleles, p2Alleles, trait]);
+
+      const generateOffspring = (count) => {
+        if (count <= 0) return;
+        setPendingCount(count);
+      };
+
+      const handleSkip = () => {
+        if (pendingCount <= 0) return;
+        setStats(prevStats => {
+          const newGeno = { ...prevStats.geno };
+          const newPheno = { ...prevStats.pheno };
+          let toAdd = pendingCount;
+          let addedTotal = 0;
+
+          if (animState.phase === 'highlight' || animState.phase === 'combine') {
+            const sorted = trait.sortAlleles([p1Alleles[animState.p1Idx], p2Alleles[animState.p2Idx]]);
+            const gStr = trait.formatGenotype(sorted);
+            const pStr = trait.getPhenotype(sorted);
+            newGeno[gStr] = (newGeno[gStr] || 0) + 1;
+            newPheno[pStr] = (newPheno[pStr] || 0) + 1;
+            toAdd -= 1;
+            addedTotal += 1;
+          } else if (animState.phase === 'result') {
+            toAdd -= 1;
+          }
+
+          for (let i = 0; i < toAdd; i++) {
+            const a1 = p1Alleles[Math.random() < 0.5 ? 0 : 1];
+            const a2 = p2Alleles[Math.random() < 0.5 ? 0 : 1];
+            const sorted = trait.sortAlleles([a1, a2]);
+            const gStr = trait.formatGenotype(sorted);
+            const pStr = trait.getPhenotype(sorted);
+            newGeno[gStr] = (newGeno[gStr] || 0) + 1;
+            newPheno[pStr] = (newPheno[pStr] || 0) + 1;
+            addedTotal += 1;
+          }
+
+          return { geno: newGeno, pheno: newPheno, total: prevStats.total + addedTotal };
+        });
+
+        setPendingCount(0);
+        setAnimState({ phase: 'idle', p1Idx: null, p2Idx: null, alleles: [] });
+      };
+
+      const updateStats = (alleles, countToAdd) => {
+        setStats(prev => {
+          const gStr = trait.formatGenotype(alleles);
+          const pStr = trait.getPhenotype(alleles);
+          return {
+            geno: { ...prev.geno, [gStr]: (prev.geno[gStr] || 0) + countToAdd },
+            pheno: { ...prev.pheno, [pStr]: (prev.pheno[pStr] || 0) + countToAdd },
+            total: prev.total + countToAdd
+          };
+        });
+      };
+
+      const genoPieData = [];
+      const phenoPieData = [];
+
+      trait.phenotypes.forEach(p => {
+        const matchingGenotypes = Object.entries(stats.geno)
+          .filter(([gStr, count]) => trait.getPhenotypeByStr(gStr) === p.name && count > 0)
+          .sort((a, b) => b[1] - a[1]); 
+
+        let phenoCount = 0;
+        matchingGenotypes.forEach(([gStr, count]) => {
+          genoPieData.push({ label: gStr, count, color: trait.getGenotypeColor(gStr) });
+          phenoCount += count;
+        });
+
+        if (phenoCount > 0) {
+          phenoPieData.push({ label: p.name, count: phenoCount, color: p.chartColor });
+        }
+      });
+
+      return (
+        <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-center lg:items-start justify-center py-6 px-4 sm:px-6 bg-white">
+          <div className="flex flex-col gap-4 sm:gap-6 w-full max-w-[400px] lg:max-w-none lg:w-auto">
+            <div className="text-center font-bold text-blue-600 mb-0 sm:mb-2 text-sm sm:text-base">
+              實驗觀察：隨機抽取配子結合
+            </div>
+            
+            <div className="relative w-full h-64 sm:h-80 bg-slate-50 rounded-2xl border-2 border-slate-200 flex items-center justify-between p-4 sm:p-6 shadow-inner overflow-hidden">
+              <div className="flex flex-col gap-8 sm:gap-10 z-10">
+                <div className={`flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-full text-xl sm:text-2xl font-bold shadow-md transition-all ${getAnimDurationClass()} ${animState.phase !== 'idle' && animState.p1Idx === 0 ? 'bg-amber-300 ring-4 ring-amber-500 scale-110 sm:scale-125' : 'bg-blue-100 text-blue-800 scale-100'}`}>
+                  {p1Alleles[0]}
+                </div>
+                <div className={`flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-full text-xl sm:text-2xl font-bold shadow-md transition-all ${getAnimDurationClass()} ${animState.phase !== 'idle' && animState.p1Idx === 1 ? 'bg-amber-300 ring-4 ring-amber-500 scale-110 sm:scale-125' : 'bg-blue-100 text-blue-800 scale-100'}`}>
+                  {p1Alleles[1]}
+            </div>
+              </div>
+
+              <div className="absolute inset-0 flex items-center justify-center z-0">
+                <div className="w-28 h-28 sm:w-40 sm:h-40 rounded-2xl border-4 border-dashed border-slate-300 flex items-center justify-center relative bg-white bg-opacity-50">
+                  {animState.phase === 'idle' && <span className="text-slate-300 font-bold text-sm sm:text-lg">受精區</span>}
+                  {animState.phase === 'combine' && (
+                    <div className="flex gap-1 sm:gap-2 text-4xl sm:text-5xl font-bold text-slate-700 animate-pulse">
+                      <span>{animState.alleles[0]}</span><span>{animState.alleles[1]}</span>
+                    </div>
+                  )}
+                  {animState.phase === 'result' && (
+                    <div className={`absolute inset-0 flex flex-col items-center justify-center rounded-xl shadow-lg transition-all transform scale-100 ${trait.getPhenotypeStyle(animState.alleles)}`}>
+                      <span className="text-3xl sm:text-4xl font-bold">{trait.formatGenotype(animState.alleles)}</span>
+                      <span className="text-xs sm:text-sm mt-1 sm:mt-2">{trait.getPhenotype(animState.alleles)}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-8 sm:gap-10 z-10">
+                <div className={`flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-full text-xl sm:text-2xl font-bold shadow-md transition-all ${getAnimDurationClass()} ${animState.phase !== 'idle' && animState.p2Idx === 0 ? 'bg-amber-300 ring-4 ring-amber-500 scale-110 sm:scale-125' : 'bg-rose-100 text-rose-800 scale-100'}`}>
+                  {p2Alleles[0]}
+                </div>
+                <div className={`flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-full text-xl sm:text-2xl font-bold shadow-md transition-all ${getAnimDurationClass()} ${animState.phase !== 'idle' && animState.p2Idx === 1 ? 'bg-amber-300 ring-4 ring-amber-500 scale-110 sm:scale-125' : 'bg-rose-100 text-rose-800 scale-100'}`}>
+                  {p2Alleles[1]}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {pendingCount === 0 ? (
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                  <div className="flex items-center gap-1 sm:gap-2 bg-slate-100 rounded-xl p-1.5 sm:p-2 border border-slate-200 flex-grow">
+                    <label className="text-xs sm:text-sm font-bold text-slate-600 pl-2 whitespace-nowrap">批次產生:</label>
+                    <input 
+                      type="number" min="1" max="10000"
+                      value={batchCount} 
+                      onChange={(e) => setBatchCount(e.target.value)}
+                      onBlur={() => {
+                        const val = parseInt(batchCount);
+                        if (isNaN(val) || val < 1) setBatchCount('1');
+                        else if (val > 10000) setBatchCount('10000');
+                      }}
+                      className="w-full p-1.5 sm:p-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-center text-sm sm:text-base"
+                    />
+                    <span className="text-xs sm:text-sm font-bold text-slate-600 pr-2">個</span>
+                  </div>
+                  <button 
+                    onClick={() => generateOffspring(Math.max(1, parseInt(batchCount) || 1))}
+                    className="py-2.5 sm:py-3 px-4 sm:px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-transform transform hover:scale-105 tracking-widest whitespace-nowrap text-sm sm:text-base"
+                  >
+                    {(parseInt(batchCount) || 1) === 1 ? '產生 1 個' : `產生 ${parseInt(batchCount) || 1} 個`}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="col-span-2 sm:col-span-1 py-2 sm:py-3 px-2 bg-indigo-100 text-indigo-800 font-bold rounded-xl border border-indigo-200 flex items-center justify-center gap-1 sm:gap-2 shadow-sm text-xs sm:text-sm">
+                    <span className="animate-spin text-sm sm:text-base">⚙️</span>
+                    剩餘 {pendingCount}
+                  </div>
+                  <button 
+                    onClick={toggleSpeed}
+                    className={`py-2 sm:py-3 px-1 sm:px-2 font-bold rounded-xl shadow-md transition-all text-xs sm:text-sm whitespace-nowrap ${speedMode === 3 ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700 hover:scale-105'}`}
+                  >
+                    {speedLabels[speedMode]}
+                  </button>
+                  <button 
+                    onClick={handleSkip}
+                    className="py-2 sm:py-3 px-1 sm:px-2 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl shadow-md transition-all hover:scale-105 text-xs sm:text-sm whitespace-nowrap"
+                  >
+                    ⏭️ 直接看結果
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full max-w-[400px] lg:max-w-none lg:w-80 bg-emerald-50 rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-sm flex flex-col min-h-[350px] sm:min-h-[400px]">
+            <h3 className="text-base sm:text-lg font-bold text-emerald-900 mb-2 border-b border-emerald-200 pb-2">實際實驗統計</h3>
+            <p className="text-xs sm:text-sm text-emerald-700 mb-3 sm:mb-4 font-semibold">
+              已產生子代總數：<span className="text-lg sm:text-xl font-mono ml-1">{stats.total}</span>
+            </p>
+            
+            {stats.total === 0 ? (
+              <div className="flex-grow flex items-center justify-center text-emerald-600/50 font-bold text-sm sm:text-base">
+                尚未產生子代資料
+              </div>
+            ) : (
+              <div className="flex-grow overflow-y-auto pr-1 sm:pr-2 space-y-4 sm:space-y-6">
+                <div>
+                  <p className="font-semibold text-slate-700 mb-2 sm:mb-3 text-sm sm:text-base">🧬 基因型 (Genotype)</p>
+                  <div className="flex gap-3 sm:gap-4 items-center">
+                    <PieChart data={genoPieData} size="w-16 h-16 sm:w-20 sm:h-20" />
+                    <ul className="flex-1 space-y-1.5 sm:space-y-2">
+                      {genoPieData.map(d => (
+                        <li key={d.label} className="flex justify-between items-center text-xs sm:text-sm">
+                          <div className="flex items-center gap-1.5 sm:gap-2">
+                            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full shadow-sm border border-slate-200" style={{ backgroundColor: d.color }}></span>
+                            <span className="bg-white px-1 sm:px-1.5 py-0.5 rounded border shadow-sm font-bold tracking-wider text-[10px] sm:text-xs">{d.label}</span>
+                          </div>
+                          <span className="font-bold text-slate-600">{d.count} <span className="text-slate-400 font-medium text-[10px] sm:text-xs">({(d.count / stats.total * 100).toFixed(0)}%)</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="pt-3 sm:pt-4 border-t border-emerald-200/50">
+                  <p className="font-semibold text-slate-700 mb-2 sm:mb-3 text-sm sm:text-base">👀 表現型 (Phenotype)</p>
+                  <div className="flex gap-3 sm:gap-4 items-center">
+                    <PieChart data={phenoPieData} size="w-16 h-16 sm:w-20 sm:h-20" />
+                    <ul className="flex-1 space-y-1.5 sm:space-y-2">
+                      {phenoPieData.map(d => (
+                        <li key={d.label} className="flex justify-between items-center text-xs sm:text-sm">
+                          <div className="flex items-center gap-1.5 sm:gap-2 font-medium text-slate-700">
+                            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full shadow-sm border border-slate-200" style={{ backgroundColor: d.color }}></span>
+                            <span className="text-[10px] sm:text-xs">{d.label}</span>
+                          </div>
+                          <span className="font-bold text-slate-600">{d.count} <span className="text-slate-400 font-medium text-[10px] sm:text-xs">({(d.count / stats.total * 100).toFixed(0)}%)</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-auto pt-4 sm:pt-5">
+              <button 
+                onClick={handleReset}
+                className="w-full py-1.5 sm:py-2 bg-slate-200 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 sm:gap-2 shadow-sm border border-slate-300 hover:border-rose-300 text-sm sm:text-base"
+              >
+                <span>🗑️</span> 重置並清空
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ==========================================
+    // 主應用程式 (負責版面與共用狀態)
+    // ==========================================
+    function App() {
+      const [mode, setMode] = useState('punnett'); // 'punnett' | 'experiment'
+      const [activeTraitKey, setActiveTraitKey] = useState('height');
+      const [p1Index, setP1Index] = useState(1);
+      const [p2Index, setP2Index] = useState(1);
+
+      const trait = TRAITS[activeTraitKey];
+
+      useEffect(() => {
+        setP1Index(1);
+        setP2Index(1);
+      }, [activeTraitKey]);
+
+      const p1Alleles = trait.options[p1Index]?.alleles || trait.options[0].alleles;
+      const p2Alleles = trait.options[p2Index]?.alleles || trait.options[0].alleles;
+      const resetTrigger = `${activeTraitKey}-${p1Index}-${p2Index}`;
+
+      return (
+        <div className="min-h-screen bg-white flex flex-col font-sans text-slate-800">
+          
+          {/* 滿版標題區 */}
+          <div className="bg-blue-600 text-white p-4 sm:p-5 text-center shadow-md relative z-10 w-full">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-widest mb-1">遺傳法則模擬器</h1>
+            <p className="text-blue-100 font-medium text-xs sm:text-sm">國中生物科探究與實作</p>
+          </div>
+          
+          {/* 滿版控制面板 */}
+          <div className="bg-slate-100 border-b-2 border-slate-200 shadow-inner w-full">
+            <div className="max-w-5xl mx-auto p-4 sm:p-5 flex flex-col md:flex-row gap-4 md:gap-6 justify-between items-center">
+              <div className="flex flex-col gap-1.5 sm:gap-2 w-full md:w-auto">
+                <label className="font-semibold text-slate-700 text-sm sm:text-base text-center md:text-left">選擇觀察性狀：</label>
+                <select 
+                  className="p-1.5 sm:p-2 border border-slate-300 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all font-medium text-sm sm:text-base w-full"
+                  value={activeTraitKey}
+                  onChange={(e) => setActiveTraitKey(e.target.value)}
+                >
+                  {Object.values(TRAITS).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+
+              {/* 親代選擇區：手機板並排顯示 */}
+              <div className="flex gap-2 sm:gap-4 md:gap-6 items-center w-full md:w-auto justify-center">
+                <div className="flex flex-col gap-1 sm:gap-2 items-center flex-1 md:flex-auto">
+                  <label className="font-semibold text-slate-700 text-[11px] sm:text-sm text-center">親代一 (橫/左)</label>
+                  <select 
+                    className="w-full sm:w-auto p-1 sm:p-2 text-xs sm:text-lg border border-slate-300 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium tracking-wide text-center"
+                    value={p1Index} onChange={(e) => setP1Index(Number(e.target.value))}
+                  >
+                    {trait.options.map((opt, i) => <option key={i} value={i}>{opt.label}</option>)}
+                  </select>
+                </div>
+                <div className="text-lg sm:text-2xl font-bold text-slate-400 mt-4 sm:mt-6">×</div>
+                <div className="flex flex-col gap-1 sm:gap-2 items-center flex-1 md:flex-auto">
+                  <label className="font-semibold text-slate-700 text-[11px] sm:text-sm text-center">親代二 (直/右)</label>
+                  <select 
+                    className="w-full sm:w-auto p-1 sm:p-2 text-xs sm:text-lg border border-slate-300 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium tracking-wide text-center"
+                    value={p2Index} onChange={(e) => setP2Index(Number(e.target.value))}
+                  >
+                    {trait.options.map((opt, i) => <option key={i} value={i}>{opt.label}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 主要互動區 */}
+          <div className="flex-grow w-full pb-24 sm:pb-28">
+            <div className="max-w-6xl mx-auto">
+              <div className={mode === 'punnett' ? 'block' : 'hidden'}>
+                <PunnettMode trait={trait} p1Alleles={p1Alleles} p2Alleles={p2Alleles} resetTrigger={resetTrigger} />
+              </div>
+              <div className={mode === 'experiment' ? 'block' : 'hidden'}>
+                <ExperimentMode trait={trait} p1Alleles={p1Alleles} p2Alleles={p2Alleles} resetTrigger={resetTrigger} />
+              </div>
+            </div>
+          </div>
+
+          {/* 底部導覽列 */}
+          <div className="fixed bottom-0 left-0 right-0 bg-slate-900 border-t-4 border-slate-700 shadow-[0_-5px_15px_rgba(0,0,0,0.3)] z-50">
+            <div className="max-w-4xl mx-auto flex justify-center">
+              <button
+                onClick={() => setMode('punnett')}
+                className={`flex-1 max-w-xs py-2 sm:py-3 px-1 sm:px-2 flex flex-col items-center gap-0.5 sm:gap-1 transition-all duration-300 ${mode === 'punnett' ? 'bg-slate-700 text-amber-400 border-t-4 border-amber-400 -mt-1' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 border-t-4 border-transparent'}`}
+              >
+                <span className="text-xl sm:text-2xl drop-shadow-md">🔲</span>
+                <span className="font-bold tracking-widest text-xs sm:text-sm md:text-base">棋盤格模式</span>
+              </button>
+              <div className="w-0.5 bg-slate-700 my-1.5 sm:my-2"></div>
+              <button
+                onClick={() => setMode('experiment')}
+                className={`flex-1 max-w-xs py-2 sm:py-3 px-1 sm:px-2 flex flex-col items-center gap-0.5 sm:gap-1 transition-all duration-300 ${mode === 'experiment' ? 'bg-slate-700 text-emerald-400 border-t-4 border-emerald-400 -mt-1' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 border-t-4 border-transparent'}`}
+              >
+                <span className="text-xl sm:text-2xl drop-shadow-md">🧪</span>
+                <span className="font-bold tracking-widest text-xs sm:text-sm md:text-base">實驗模式</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 將 App 渲染到畫面上
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
